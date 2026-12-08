@@ -779,6 +779,94 @@ XML;
         self::assertEquals($expected, $this->subject->format($input));
     }
 
+    public function testItKeepsCdataOnItsOwnLineByDefault(): void
+    {
+        $input = '<root><item><![CDATA[Some <b>text</b>]]></item></root>';
+        $expected = <<<XML
+<root>
+    <item>
+        <![CDATA[Some <b>text</b>]]>
+    </item>
+</root>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
+    public function testItKeepsCdataInlineWhenEnabled(): void
+    {
+        $this->subject->setInlineCdata(true);
+        $input = '<?xml version="1.0" encoding="UTF-8"?><root><item><![CDATA[Some <b>text</b>]]></item><other>Text</other></root>';
+        $expected = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+    <item><![CDATA[Some <b>text</b>]]></item>
+    <other>Text</other>
+</root>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
+    public function testItKeepsCdataMixedWithTextInlineWhenEnabled(): void
+    {
+        $this->subject->setInlineCdata(true);
+        $input = '<root><item>before <![CDATA[<i>x</i>]]> after</item></root>';
+        $expected = <<<XML
+<root>
+    <item>before <![CDATA[<i>x</i>]]> after</item>
+</root>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
+    public function testItKeepsAdjacentCdataSectionsInlineWhenEnabled(): void
+    {
+        $this->subject->setInlineCdata(true);
+        $input = '<root><item><![CDATA[a]]><![CDATA[b]]></item></root>';
+        $expected = <<<XML
+<root>
+    <item><![CDATA[a]]><![CDATA[b]]></item>
+</root>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
+    public function testItKeepsCdataContentIntactWhenInlineIsEnabled(): void
+    {
+        $this->subject->setInlineCdata(true);
+        $input = <<<XML
+<foo><bar><![CDATA[some
+whitespaced   words <!-- not a comment --> <baz xmlns:a="b">
+      blah]]></bar></foo>
+XML;
+        $expected = <<<XML
+<foo>
+    <bar><![CDATA[some
+whitespaced   words <!-- not a comment --> <baz xmlns:a="b">
+      blah]]></bar>
+</foo>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
+    public function testItStillMovesCommentsToTheirOwnLineWhenCdataInlineIsEnabled(): void
+    {
+        $this->subject->setInlineCdata(true);
+        $input = '<root><!-- comment --><item><![CDATA[a]]></item></root>';
+        $expected = <<<XML
+<root>
+    <!-- comment -->
+    <item><![CDATA[a]]></item>
+</root>
+XML;
+
+        self::assertEquals($expected, $this->subject->format($input));
+    }
+
     /**
      * Formatting already-formatted output must be a no-op, otherwise a
      * format-process-format cycle never reaches a fixpoint.
@@ -802,6 +890,27 @@ XML;
             'text node before a comment' => ["<r>\n\ttext\n\t<!-- c -->\n\t<e>1</e>\n</r>"],
             'text node after an element' => ["<r>\n\t<e>1</e>\n\ttail text\n</r>"],
             'nested elements only' => ["<?xml version=\"1.0\"?>\n<a>\n\t<b>c</b>\n</a>"],
+        ];
+    }
+
+    /**
+     * @dataProvider inlineCdataIdempotenceProvider
+     */
+    public function testFormattingWithInlineCdataIsIdempotent(string $input): void
+    {
+        $this->subject->setInlineCdata(true);
+        $once = $this->subject->format($input);
+
+        self::assertEquals($once, $this->subject->format($once));
+    }
+
+    public static function inlineCdataIdempotenceProvider(): array
+    {
+        return [
+            'cdata only' => ['<r><e><![CDATA[a <b>b</b>]]></e></r>'],
+            'cdata mixed with text' => ['<r><e>before <![CDATA[x]]> after</e></r>'],
+            'text node before cdata' => ["<r>\n\ttext\n\t<![CDATA[keep   me\n raw]]>\n\t<e/>\n</r>"],
+            'cdata next to a comment' => ['<r><!-- c --><e><![CDATA[a]]></e></r>'],
         ];
     }
 }

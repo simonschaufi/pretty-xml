@@ -43,6 +43,14 @@ And you can change the indent character:
 $formatter->setIndentCharacter("\t");
 ```
 
+By default, a CDATA section is moved to its own indented line, which adds whitespace to the text of its element.
+You can keep CDATA sections inline, like text content:
+
+```php
+$formatter->setInlineCdata(true);
+// <item><![CDATA[Some <b>text</b>]]></item>
+```
+
 #### Minify
 
 ```php
