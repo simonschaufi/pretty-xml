@@ -19,9 +19,20 @@ class Formatter
 
     private const PLACEHOLDER_SUFFIX = '-->';
 
+    /**
+     * Placeholder for CDATA kept inline: it must not start with "<", so the
+     * formatter handles it as text instead of markup. It is delimited by
+     * "\x01", which is not allowed in XML 1.0, so it cannot clash with text.
+     */
+    private const INLINE_CDATA_PLACEHOLDER_PREFIX = "\x01PRETTY_XML_INLINE_CDATA_";
+
+    private const INLINE_CDATA_PLACEHOLDER_SUFFIX = "\x01";
+
     private int $indent = 4;
 
     private string $padChar = ' ';
+
+    private bool $inlineCdata = false;
 
     public function setIndentSize(int $indent): void
     {
@@ -33,9 +44,18 @@ class Formatter
         $this->padChar = $indentCharacter;
     }
 
+    /**
+     * Keeps CDATA sections on the same line as the surrounding text and tags,
+     * as text content is, instead of moving them to their own indented line.
+     */
+    public function setInlineCdata(bool $inlineCdata): void
+    {
+        $this->inlineCdata = $inlineCdata;
+    }
+
     public function format(string $xml): string
     {
-        [$xml, $atomicSections] = $this->extractAtomicSections($xml);
+        [$xml, $atomicSections] = $this->extractAtomicSections($xml, $this->inlineCdata);
 
         $lines = $this->splitIntoLines($xml);
         $inComment = false;
@@ -127,14 +147,16 @@ class Formatter
      *
      * @return array{0: string, 1: array<string, string>}
      */
-    private function extractAtomicSections(string $xml): array
+    private function extractAtomicSections(string $xml, bool $inlineCdata = false): array
     {
         $atomicSections = [];
 
         $result = preg_replace_callback(
             self::ATOMIC_SECTION_PATTERN,
-            static function (array $matches) use (&$atomicSections): string {
-                $placeholder = self::PLACEHOLDER_PREFIX . count($atomicSections) . self::PLACEHOLDER_SUFFIX;
+            static function (array $matches) use (&$atomicSections, $inlineCdata): string {
+                $placeholder = $inlineCdata && str_starts_with($matches[0], '<![CDATA[')
+                    ? self::INLINE_CDATA_PLACEHOLDER_PREFIX . count($atomicSections) . self::INLINE_CDATA_PLACEHOLDER_SUFFIX
+                    : self::PLACEHOLDER_PREFIX . count($atomicSections) . self::PLACEHOLDER_SUFFIX;
                 $atomicSections[$placeholder] = $matches[0];
 
                 return $placeholder;
